@@ -1,8 +1,10 @@
 import { test, expect } from '../../frontend/node_modules/playwright/test.mjs';
 
 import { snapshot } from '../fixtures.mjs';
+import { api, base, login } from './helpers.mjs';
 
 const id = snapshot().board.id;
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lnsAAAAASUVORK5CYII=', 'base64');
 const account = { id: 'account-1', displayName: 'Ada Lovelace', avatarVersion: 0, hasAvatar: false };
 function collectErrors(page) {
   const errors = [];
@@ -14,7 +16,6 @@ function collectErrors(page) {
 test('profile avatar can be uploaded and removed with initials fallback', async ({ page }) => {
   const errors = collectErrors(page);
   let version = 0;
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lnsAAAAASUVORK5CYII=', 'base64');
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/me' && route.request().method() === 'GET') {
@@ -117,4 +118,29 @@ test('avatar markers stay hidden during poker rounds', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Place my avatar' })).toHaveCount(0);
   await expect(page.locator('.avatar-layer')).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('profile avatar changes require the canvas origin', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: base });
+  let uploaded = false;
+  try {
+    await login(await context.newPage(), 'alice');
+    const before = await api(context, '/api/me', undefined, 'GET');
+    const avatar = { mimeType: 'image/png', dataURL: `data:image/png;base64,${png.toString('base64')}` };
+    const external = await context.request.put('/api/me/avatar', {
+      headers: { Origin: 'https://other.example' },
+      data: avatar,
+    });
+    expect(external.status()).toBe(403);
+    expect((await api(context, '/api/me', undefined, 'GET')).avatarVersion).toBe(before.avatarVersion);
+
+    await api(context, '/api/me/avatar', avatar, 'PUT', 204);
+    uploaded = true;
+    const updated = await api(context, '/api/me', undefined, 'GET');
+    expect(updated.hasAvatar).toBe(true);
+    expect(updated.avatarVersion).toBeGreaterThan(before.avatarVersion);
+  } finally {
+    if (uploaded) await api(context, '/api/me/avatar', undefined, 'DELETE', 204);
+    await context.close();
+  }
 });

@@ -63,7 +63,8 @@ constructor(
             path != "api/boards" &&
                 !path.startsWith("api/boards/") &&
                 !path.startsWith("api/admin/") &&
-                path !in setOf("api/me", "api/logout")
+                !path.startsWith("api/users/") &&
+                path !in setOf("api/me", "api/me/avatar", "api/logout")
         )
             return
         writer.requireOwner()
