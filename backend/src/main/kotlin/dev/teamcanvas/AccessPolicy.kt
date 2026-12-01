@@ -8,19 +8,17 @@ import jakarta.ws.rs.ext.Provider
 import org.eclipse.microprofile.config.inject.ConfigProperty
 
 @ApplicationScoped
-class AccessPolicy {
+class AccessPolicy @Inject constructor(
     @ConfigProperty(
         name = "team-canvas.allowed-origins",
         defaultValue = "http://localhost:8088,http://localhost:5173",
     )
-    lateinit var origins: String
-
+    private val origins: String,
     @ConfigProperty(name = "team-canvas.http-requests-per-minute", defaultValue = "240")
-    @JvmField final var httpRequestsPerMinute: Int = 240
-
+    val httpRequestsPerMinute: Int,
     @ConfigProperty(name = "team-canvas.join-requests-per-minute", defaultValue = "30")
-    @JvmField final var joinRequestsPerMinute: Int = 30
-
+    val joinRequestsPerMinute: Int,
+) {
     fun allowsOrigin(origin: String?): Boolean =
         if (origin.isNullOrBlank()) false else origins.split(',').map { it.trim() }.contains(origin)
 }
