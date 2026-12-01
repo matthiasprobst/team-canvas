@@ -54,7 +54,8 @@ class MigrationIntegrationTest {
     private fun snapshot(c: Connection): JsonNode {
         // Every identifier is from the fixed V2 table list; no settings enter this SQL.
         val fields = oldTables.joinToString(",") { table ->
-            "'$table',(SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text),'[]'::jsonb) FROM $table t)"
+            val row = if (table == "app_users") "to_jsonb(t) - ARRAY['avatar_data','avatar_mime_type','avatar_version']" else "to_jsonb(t)"
+            "'$table',(SELECT coalesce(jsonb_agg($row ORDER BY ($row)::text),'[]'::jsonb) FROM $table t)"
         }
         return c.query("SELECT jsonb_build_object($fields)") { it.next(); json.readTree(it.getString(1)) }
     }
@@ -110,12 +111,16 @@ class MigrationIntegrationTest {
         assertEquals(setOf("1", "2"), oldHistory.keys)
 
         val upgraded = Flyway.configure().dataSource(source).schemas(schema).cleanDisabled(true).load()
-        assertEquals(2, upgraded.migrate().migrationsExecuted)
+        assertEquals(3, upgraded.migrate().migrationsExecuted)
         source.connection.use { c ->
             assertEquals(before, snapshot(c), "Forward migration changed existing persisted data")
             val afterHistory = history(c)
-            assertEquals(setOf("1", "2", "3", "4"), afterHistory.keys)
+            assertEquals(setOf("1", "2", "3", "4", "6"), afterHistory.keys)
             assertEquals(0, c.query("SELECT count(*) FROM assistant_proposals") { it.next(); it.getInt(1) })
+            assertEquals(0, c.query("SELECT count(*) FROM canvas_avatars") { it.next(); it.getInt(1) })
+            assertEquals(0, c.query("SELECT count(*) FROM app_users WHERE avatar_version <> 0 OR avatar_data IS NOT NULL OR avatar_mime_type IS NOT NULL") {
+                it.next(); it.getInt(1)
+            })
             oldHistory.forEach { (version, checksum) -> assertEquals(checksum, afterHistory[version]) }
             assertTrue(AdminAudit.list(c).isEmpty())
             AdminAudit.record(c, owner, member, "reassign", "succeeded", board)
