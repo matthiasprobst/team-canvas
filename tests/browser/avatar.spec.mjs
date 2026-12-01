@@ -1,7 +1,7 @@
 import { test, expect } from '../../frontend/node_modules/playwright/test.mjs';
 
 import { snapshot } from '../fixtures.mjs';
-import { api, base, login } from './helpers.mjs';
+import { api, base, isBrowserConsoleProblem, login } from './helpers.mjs';
 
 const id = snapshot().board.id;
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lnsAAAAASUVORK5CYII=', 'base64');
@@ -9,7 +9,7 @@ const account = { id: 'account-1', displayName: 'Ada Lovelace', avatarVersion: 0
 function collectErrors(page) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  page.on('console', message => { if (message.type() === 'error' && isBrowserConsoleProblem(message)) errors.push(message.text()); });
   return errors;
 }
 

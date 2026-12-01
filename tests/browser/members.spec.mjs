@@ -1,5 +1,5 @@
 import { test, expect } from '../../frontend/node_modules/playwright/test.mjs';
-import { api, base, login } from './helpers.mjs';
+import { api, base, isBrowserConsoleProblem, login } from './helpers.mjs';
 
 test('owner lists, removes and restores members across their tabs without affecting others', async ({ browser }) => {
   const alice = await browser.newContext({ baseURL: base });
@@ -14,7 +14,7 @@ test('owner lists, removes and restores members across their tabs without affect
     // An anonymous /api/me receives 499 during the normal SSO entry flow.
     // Track console health for the authenticated member-management flow.
     a.on('console', message => {
-      if (['warning', 'error'].includes(message.type())) errors.push(message.text());
+      if (isBrowserConsoleProblem(message)) errors.push(message.text());
     });
     const bobName = (await api(bob, '/api/me', undefined, 'GET')).displayName;
     const carolName = (await api(carol, '/api/me', undefined, 'GET')).displayName;
