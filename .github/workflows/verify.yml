@@ -1,5 +1,11 @@
 name: Verify
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 defaults:
@@ -47,6 +53,8 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       COMPOSE_PROJECT_NAME: team-canvas-ci-readiness
+      COMPOSE_FILE: docker-compose.yml:/tmp/team-canvas-ci-images.yaml
+      BASE_URL: http://localhost:8088
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -61,9 +69,8 @@ jobs:
       - run: docker build -t team-canvas-frontend -f frontend/Dockerfile .
       - run: docker run --rm team-canvas-frontend caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - run: docker run --rm --user 1001:1001 --cap-drop=ALL --security-opt=no-new-privileges team-canvas-frontend caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-      - name: Verify complete Compose stack
+      - name: Start Compose stack
         env:
-          BASE_URL: http://localhost:8088
           # The e2e suite reuses two accounts back to back, so it needs more headroom than production.
           TEAM_CANVAS_HTTP_REQUESTS_PER_MINUTE: "2000"
           TEAM_CANVAS_JOIN_REQUESTS_PER_MINUTE: "300"
@@ -76,14 +83,18 @@ jobs:
             frontend:
               image: team-canvas-frontend
           IMAGES
-          export COMPOSE_FILE=docker-compose.yml:/tmp/team-canvas-ci-images.yaml
           # Exercise the same automatic migration path as development up --build.
           docker compose up --no-build -d --wait --wait-timeout 300
-          node tests/smoke.mjs
-          npm run test:e2e --prefix frontend
-          RECOVERY_CONFIRM=disposable RECOVERY_COMPOSE_PROJECT=team-canvas-ci-readiness node tests/recovery.mjs | tee recovery-evidence.json
+      - run: node tests/smoke.mjs
+      - run: npm run test:e2e --prefix frontend
+      - name: Verify backup and recovery
+        if: github.event_name == 'push'
+        env:
+          RECOVERY_CONFIRM: disposable
+          RECOVERY_COMPOSE_PROJECT: team-canvas-ci-readiness
+        run: node tests/recovery.mjs | tee recovery-evidence.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && github.event_name == 'push'
         with:
           name: recovery-evidence
           path: recovery-evidence.json
@@ -96,6 +107,7 @@ jobs:
         if: failure()
         run: docker compose logs --tail=100
       - name: Scan source dependencies and secrets
+        if: github.event_name == 'push'
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           scan-type: fs
@@ -105,8 +117,11 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: false
           exit-code: "1"
+      # Collect release evidence only for default-branch candidates.
       - run: npm run inventory --prefix frontend
+        if: github.event_name == 'push'
       - name: Generate frontend source SBOM
+        if: github.event_name == 'push'
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           scan-type: fs
@@ -115,6 +130,7 @@ jobs:
           output: frontend-sbom.json
           skip-dirs: frontend/node_modules,frontend/dist
       - name: Generate backend image SBOM
+        if: github.event_name == 'push'
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: team-canvas-backend
@@ -122,6 +138,7 @@ jobs:
           format: cyclonedx
           output: backend-sbom.json
       - name: Generate frontend runtime image SBOM
+        if: github.event_name == 'push'
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           scan-type: image
@@ -129,6 +146,7 @@ jobs:
           format: cyclonedx
           output: frontend-runtime-sbom.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
         with:
           name: release-dependency-inventory
           path: |
@@ -137,6 +155,7 @@ jobs:
             frontend-runtime-sbom.json
             frontend/dist/dependency-inventory.json
       - name: Record all backend dependency and operating system findings
+        if: github.event_name == 'push'
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           scan-type: image
@@ -148,6 +167,7 @@ jobs:
           ignore-unfixed: false
           exit-code: "0"
       - name: Record all frontend dependency and operating system findings
+        if: github.event_name == 'push'
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           scan-type: image
@@ -159,7 +179,7 @@ jobs:
           ignore-unfixed: false
           exit-code: "0"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && github.event_name == 'push'
         with:
           name: runtime-security-reports
           path: |
@@ -167,11 +187,13 @@ jobs:
             frontend-scan.json
           retention-days: 14
       - name: Reject HIGH and CRITICAL runtime findings including unfixed issues
+        if: github.event_name == 'push'
         run: |
           for report in backend-scan.json frontend-scan.json; do
             trivy convert --severity HIGH,CRITICAL --exit-code 1 --format json --output /dev/null "$report"
           done
       - name: Retain tested images and identity evidence
+        if: github.event_name == 'push'
         env:
           VERIFIED_COMMIT: ${{ github.sha }}
         run: |
@@ -183,6 +205,7 @@ jobs:
           cd release-images
           sha256sum images.tar.gz images.json commit.txt *-sbom.json *-scan.json > SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
         with:
           name: verified-runtime-images
           path: release-images/
