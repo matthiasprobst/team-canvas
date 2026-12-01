@@ -76,6 +76,7 @@ services:
       TEAM_CANVAS_AI_BASE_URL: ${TEAM_CANVAS_AI_BASE_URL:-}
       TEAM_CANVAS_AI_API_KEY: ${TEAM_CANVAS_AI_API_KEY:-}
       TEAM_CANVAS_AI_MODEL: ${TEAM_CANVAS_AI_MODEL:-}
+      TEAM_CANVAS_ASSISTANT_REQUESTS_PER_MINUTE: ${TEAM_CANVAS_ASSISTANT_REQUESTS_PER_MINUTE:-20}
     depends_on:
       db: {condition: service_healthy}
       keycloak: {condition: service_healthy}

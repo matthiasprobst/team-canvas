@@ -74,19 +74,34 @@ jobs:
           # The e2e suite reuses two accounts back to back, so it needs more headroom than production.
           TEAM_CANVAS_HTTP_REQUESTS_PER_MINUTE: "2000"
           TEAM_CANVAS_JOIN_REQUESTS_PER_MINUTE: "300"
+          TEAM_CANVAS_ASSISTANT_REQUESTS_PER_MINUTE: "200"
         run: |
           printf 'DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > .env
           cat > /tmp/team-canvas-ci-images.yaml <<'IMAGES'
           services:
             backend:
               image: team-canvas-backend
+              environment:
+                TEAM_CANVAS_AI_BASE_URL: http://assistant-fixture:18182/v1
+                TEAM_CANVAS_AI_MODEL: assistant-test-fixture
             frontend:
               image: team-canvas-frontend
+            assistant-fixture:
+              image: node:24-alpine
+              command: ["node", "/fixture.mjs"]
+              environment:
+                ASSISTANT_FIXTURE_HOST: 0.0.0.0
+              volumes:
+                - ./tests/fixtures/assistant-provider.mjs:/fixture.mjs:ro
+              networks: [internal]
           IMAGES
           # Exercise the same automatic migration path as development up --build.
           docker compose up --no-build -d --wait --wait-timeout 300
       - run: node tests/smoke.mjs
       - run: npm run test:e2e --prefix frontend -- --reporter=list,github
+        env:
+          ASSISTANT_TEST_PROVIDER: fixture
+          ASSISTANT_TEST_ISSUER: http://localhost:8180/auth/realms/team-canvas
       - name: Verify backup and recovery
         if: github.event_name == 'push'
         env:

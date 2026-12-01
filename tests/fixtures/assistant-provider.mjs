@@ -44,4 +44,4 @@ createServer(async (request, response) => {
   else if (/heading/i.test(question)) message = tool('propose_changes', { message: 'Add the retrospective heading.', actions: [{ type: 'create_text', text: 'Sprint retrospective' }] });
   else message = tool('propose_changes', { message: 'Add three notes for your workflow.', actions: ['Research', 'Design', 'Build'].map((text, index) => ({ type: 'create_note', id: `note_${index}`, text })) });
   response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ choices: [{ message }] }));
-}).listen(port, '127.0.0.1', () => process.stdout.write(`Assistant test provider listening on ${port}\n`));
+}).listen(port, process.env.ASSISTANT_FIXTURE_HOST ?? '127.0.0.1', () => process.stdout.write(`Assistant test provider listening on ${port}\n`));

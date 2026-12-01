@@ -209,6 +209,7 @@ test('OAuth MCP can read saved content and propose objects with the browser clos
 });
 
 test('Codex, OpenCode and Claude Code connect to the authenticated MCP server', async ({ browser }, testInfo) => {
+  test.skip(process.env.ASSISTANT_TEST_MCP_CLIENTS !== '1', 'Requires locally installed Codex, OpenCode, and Claude Code');
   test.setTimeout(180_000);
   const context = await browser.newContext({ baseURL: base });
   let board;

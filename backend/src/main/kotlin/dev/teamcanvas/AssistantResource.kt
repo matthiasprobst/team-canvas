@@ -5,12 +5,15 @@ import jakarta.ws.rs.*
 import jakarta.ws.rs.core.Context
 import jakarta.ws.rs.core.MediaType
 import jakarta.ws.rs.core.SecurityContext
+import org.eclipse.microprofile.config.inject.ConfigProperty
 import java.util.UUID
 
 @Path("/api/boards/{id}/assistant")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 class AssistantResource @Inject constructor(private val service: AssistantService, private val chat: AssistantChat, private val limits: RequestLimits) {
+    @ConfigProperty(name = "team-canvas.assistant.requests-per-minute", defaultValue = "20")
+    @JvmField final var requestsPerMinute: Int = 20
     @Context lateinit var security: SecurityContext
     @HeaderParam("X-Draft-Capability") var capability: String? = null
     private fun identity() = loginIdentity(security.userPrincipal)
@@ -21,7 +24,7 @@ class AssistantResource @Inject constructor(private val service: AssistantServic
     @POST
     fun chat(@PathParam("id") id: UUID, body: AssistantChatRequest): AssistantReply {
         val who = identity()
-        limits.require("assistant:${Security.hash(who.issuer + who.subject)}", 20, 60_000)
+        limits.require("assistant:${Security.hash(who.issuer + who.subject)}", requestsPerMinute, 60_000)
         return chat.chat(who, id, body, capability)
     }
 
