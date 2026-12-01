@@ -96,7 +96,7 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
     const bounds = document.querySelector(".editor")?.getBoundingClientRect();
     return { left: screen.x - (bounds?.left ?? 0), top: screen.y - (bounds?.top ?? 0) };
   };
-  const placeAvatar = (event: React.MouseEvent<HTMLDivElement>) => {
+  const placeAvatar = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (!placingAvatar || !editable || !editorRef.current) return;
     const app = editorRef.current.getAppState();
     const scene = viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, {
@@ -278,7 +278,7 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
           </span>
         )}
       </div>
-      <main className="editor" onClick={placeAvatar}>
+      <main className="editor">
         <Excalidraw
           excalidrawAPI={setEditor}
           langCode="en"
@@ -321,7 +321,7 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
             <button className="canvas-avatar-remove" aria-label={"Remove " + marker.name + "'s avatar marker"} onClick={event => { event.stopPropagation(); avatarAction("avatar_remove", { id: marker.id }); }}>×</button>
           </div>;
         })}
-        {placingAvatar && <button className="avatar-place-catcher" aria-label="Click to place avatar" />}
+        {placingAvatar && editable && <button type="button" className="avatar-place-catcher" aria-label="Click to place avatar" onClick={placeAvatar} />}
       </div>}
         {snapshot && !deleted && <CanvasAssistant key={`${boardId}:${snapshot.board.pageId}:${snapshot.board.epoch}`} board={snapshot.board} view={view} editorRef={editorRef} applyAssistant={applyAssistant} />}
       </main>
