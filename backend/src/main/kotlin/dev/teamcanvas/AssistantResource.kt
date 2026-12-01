@@ -11,9 +11,13 @@ import java.util.UUID
 @Path("/api/boards/{id}/assistant")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-class AssistantResource @Inject constructor(private val service: AssistantService, private val chat: AssistantChat, private val limits: RequestLimits) {
+class AssistantResource @Inject constructor(
+    private val service: AssistantService,
+    private val chat: AssistantChat,
+    private val limits: RequestLimits,
     @ConfigProperty(name = "team-canvas.assistant.requests-per-minute", defaultValue = "20")
-    @JvmField final var requestsPerMinute: Int = 20
+    private val requestsPerMinute: Int,
+) {
     @Context lateinit var security: SecurityContext
     @HeaderParam("X-Draft-Capability") var capability: String? = null
     private fun identity() = loginIdentity(security.userPrincipal)

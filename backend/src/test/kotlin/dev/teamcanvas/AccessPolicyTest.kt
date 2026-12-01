@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test
 class AccessPolicyTest {
     @Test
     fun `production requires an authenticated identity and an exact trusted origin`() {
-        val policy = AccessPolicy().apply { origins = "https://team-canvas.example.internal" }
+        val policy = AccessPolicy("https://team-canvas.example.internal", 240, 30)
         assertThrows(ClientException::class.java) { loginIdentity(null) }
         assertThrows(ClientException::class.java) { loginIdentity(Principal { "employee-id" }) }
         assertTrue(policy.allowsOrigin("https://team-canvas.example.internal"))
