@@ -5,7 +5,7 @@ import { test, expect } from '../../frontend/node_modules/playwright/test.mjs';
 // dashboard.spec.mjs and smoke.mjs; no test-only authentication path exists in the app.
 const id = '00000000-0000-4000-8000-000000000001';
 async function fixture(page) {
-  const account = { id: 'account', displayName: 'Navigation test' };
+  const account = { id: 'account', displayName: 'Navigation test', avatarVersion: 0 };
   const packets = [];
   let socket;
   let closed = false;

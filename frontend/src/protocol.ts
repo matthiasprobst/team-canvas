@@ -33,6 +33,7 @@ export interface CanvasTimerState {
   running: boolean;
   startedAtEpochMs: number | null;
 }
+export interface AvatarMarker { id: string; userId: string; name: string; avatarVersion: number; hasAvatar: boolean; x: number; y: number }
 export interface Snapshot {
   board: BoardState;
   round: RoundState | null;
@@ -44,6 +45,7 @@ export interface Snapshot {
   timer: CanvasTimerState;
   participantId: string;
   role: "host" | "guest";
+  avatars?: AvatarMarker[];
 }
 export interface Presence {
   id: string;
@@ -85,4 +87,5 @@ export type ServerEvent =
   | { type: "timer"; timer: CanvasTimerState }
   | { type: "presence"; participants: Presence[]; connections: number; maxConnections: number }
   | { type: "cursor"; id: string; x: number; y: number }
+  | { type: "avatar_state"; avatars: AvatarMarker[] }
   | { type: "error"; commandId: string | null; code: string; message: string };

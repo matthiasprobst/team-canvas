@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BinaryFiles, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { Identity } from "./api";
-import type { ControlType, Presence, TimerAction } from "./protocol";
+import type { AvatarMarker, ControlType, Presence, TimerAction } from "./protocol";
 import { BoardTransport } from "./boardTransport";
 import { EditorAdapter } from "./editorAdapter";
 import { SyncSession, type SessionView } from "./syncSession";
@@ -25,6 +25,7 @@ export function useBoardSession(boardId: string, identity: Identity) {
   const [people, setPeople] = useState<Presence[]>([]);
   const [connections, setConnections] = useState(0);
   const [maxConnections, setMaxConnections] = useState<number | null>(null);
+  const [avatars, setAvatars] = useState<AvatarMarker[]>([]);
   const [deleted, setDeleted] = useState(false);
   const [transport] = useState(() => new BoardTransport());
   const [adapter] = useState(() => new EditorAdapter(identity.participantId));
@@ -42,6 +43,7 @@ export function useBoardSession(boardId: string, identity: Identity) {
         flush: () => controller.flush(),
         disconnected: (message) => {
           setPeople([]);
+          setAvatars([]);
           setConnections(0);
           setMaxConnections(null);
           adapter.presence([]);
@@ -62,7 +64,10 @@ export function useBoardSession(boardId: string, identity: Identity) {
             adapter.presence(packet.participants);
           } else if (packet.type === "cursor") {
             adapter.cursor(packet.id, packet.x, packet.y);
+          } else if (packet.type === "avatar_state") {
+            setAvatars(packet.avatars);
           } else if (packet.type !== "pong") {
+            if (packet.type === "snapshot") setAvatars(packet.data.avatars ?? []);
             controller.receive(packet);
           }
         },
@@ -93,6 +98,10 @@ export function useBoardSession(boardId: string, identity: Identity) {
     [controller, transport]
   );
   const control = useCallback((type: ControlType) => controller.control(type), [controller]);
+  const avatarAction = useCallback((type: "avatar_place" | "avatar_move" | "avatar_remove", data: object) => {
+    const current = controller.view();
+    if (current.online && current.snapshot?.board.mode === "standard") transport.send({ ...data, type });
+  }, [controller, transport]);
   const timerControl = useCallback((action: TimerAction) => controller.timerControl(action), [controller]);
   const setTimer = useCallback((minutes: number, seconds: number) => controller.setTimer(minutes, seconds), [controller]);
   const createPage = useCallback(
@@ -107,6 +116,8 @@ export function useBoardSession(boardId: string, identity: Identity) {
   return {
     view,
     people,
+    avatars,
+    avatarAction,
     connections,
     maxConnections,
     deleted,

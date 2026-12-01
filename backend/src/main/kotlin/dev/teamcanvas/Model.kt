@@ -1,5 +1,7 @@
 package dev.teamcanvas
 
+import com.fasterxml.jackson.annotation.JsonInclude
+
 import com.fasterxml.jackson.databind.JsonNode
 import java.util.UUID
 
@@ -40,6 +42,17 @@ data class Participant(
     val subject: String?,
     val sessionHash: String = "",
     val draftKey: String? = null,
+    val userId: UUID? = null,
+)
+
+data class CanvasAvatar(
+    val id: UUID,
+    val userId: UUID,
+    val name: String,
+    val avatarVersion: Long,
+    val hasAvatar: Boolean,
+    val x: Double,
+    val y: Double,
 )
 
 data class BoardState(
@@ -75,6 +88,8 @@ data class SceneSnapshot(
     val pages: List<CanvasSheet>,
     val pokerCreatedIds: List<String>,
     val timer: CanvasTimerState = CanvasTimerState(),
+    @get:JsonInclude(JsonInclude.Include.NON_EMPTY)
+    val avatars: List<CanvasAvatar> = emptyList(),
 )
 
 data class CommandContext(val commandId: UUID, val epoch: Long, val roundId: UUID?, val pageId: UUID)

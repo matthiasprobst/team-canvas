@@ -17,5 +17,6 @@ data class MetadataEvent(val name: String, val type: String = "metadata") : Serv
 data class PresenceMember(val id: UUID, val name: String, val role: String)
 data class PresenceEvent(val participants: List<PresenceMember>, val connections: Int, val maxConnections: Int, val type: String = "presence") : ServerEvent
 data class CursorEvent(val id: UUID, val x: Double, val y: Double, val type: String = "cursor") : ServerEvent
+data class AvatarStateEvent(val avatars: List<CanvasAvatar>, val type: String = "avatar_state") : ServerEvent
 data class PongEvent(val type: String = "pong") : ServerEvent
 data class ErrorEvent(val commandId: String?, val code: String, val message: String, val type: String = "error") : ServerEvent

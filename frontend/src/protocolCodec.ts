@@ -40,6 +40,9 @@ const elements = (value: unknown) =>
         (key) => typeof element[key] === "number" && Number.isFinite(element[key])
       )
   );
+const avatars = (value: unknown) => Array.isArray(value) && value.length <= 1000 && value.every(marker =>
+  object(marker) && typeof marker.id === "string" && typeof marker.userId === "string" && typeof marker.name === "string" &&
+  integer(marker.avatarVersion) && typeof marker.hasAvatar === "boolean" && typeof marker.x === "number" && Number.isFinite(marker.x) && typeof marker.y === "number" && Number.isFinite(marker.y));
 
 /** Reject incompatible server packets at the transport boundary, before touching the editor. */
 export function parseServerEvent(text: string): ServerEvent {
@@ -66,7 +69,8 @@ export function parseServerEvent(text: string): ServerEvent {
         pages(data.pages) &&
         strings(data.pokerCreatedIds) &&
         typeof data.participantId === "string" &&
-        role(data.role);
+        role(data.role) &&
+        (data.avatars === undefined || avatars(data.avatars));
       break;
     }
     case "patch":
@@ -115,6 +119,9 @@ export function parseServerEvent(text: string): ServerEvent {
         typeof value.code === "string" &&
         typeof value.message === "string";
       break;
+      case "avatar_state":
+        valid = avatars(value.avatars);
+        break;
   }
   if (!valid) throw new Error("Incompatible server event");
   return value as ServerEvent;

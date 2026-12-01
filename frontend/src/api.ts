@@ -12,6 +12,8 @@ export interface Account {
   id: string;
   displayName: string;
   username?: string | null;
+  avatarVersion: number;
+  hasAvatar: boolean;
 }
 export type TemplateVisibility = "private" | "public";
 export interface Canvas {
@@ -74,6 +76,9 @@ export async function request<T>(
   return response.status === 204 ? (undefined as T) : (response.json() as Promise<T>);
 }
 export const me = (signal?: AbortSignal) => request<Account>("/api/me", undefined, "GET", signal);
+export const uploadAvatar = (mimeType: string, dataURL: string) => request<void>("/api/me/avatar", { mimeType, dataURL }, "PUT");
+export const removeAvatar = () => request<void>("/api/me/avatar", undefined, "DELETE");
+export const avatarImageUrl = (userId: string, version: number) => `/api/users/${encodeURIComponent(userId)}/avatar?v=${version}`;
 export const createBoard = (name: string) => request<{ id: string; name: string }>("/api/boards", { name });
 export const joinBoard = (id: string, inviteKey?: string) =>
   request<Identity>(`/api/boards/${id}/join`, { inviteKey });

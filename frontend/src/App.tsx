@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Share2, StickyNote, FileText } from "lucide-react";
-import { Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements } from "@excalidraw/excalidraw";
+import { Excalidraw, MainMenu, CaptureUpdateAction, convertToExcalidrawElements, sceneCoordsToViewportCoords, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import type { Account, Identity } from "./api";
 import AccountMenu from "./AccountMenu";
@@ -15,6 +15,15 @@ import { ConfirmDialog } from "./Dialog";
 import CanvasTimer from "./CanvasTimer";
 import CanvasAssistant from "./CanvasAssistant";
 import { useMarkdownNotes, validateMarkdownEmbed } from "./useMarkdownNotes";
+import type { AvatarMarker } from "./protocol";
+import AvatarView from "./AvatarView";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
+type BoardViewport = {
+  scrollX: number;
+  scrollY: number;
+  zoom: ReturnType<ExcalidrawImperativeAPI["getAppState"]>["zoom"];
+};
 
 export default function BoardEditor({ boardId, identity, user }: { boardId: string; identity: Identity; user: Account }) {
   const locationState = useLocation().state as { dashboard?: string } | null;
@@ -22,6 +31,8 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
   const {
     view,
     people,
+    avatars,
+    avatarAction,
     connections,
     maxConnections,
     deleted,
@@ -43,6 +54,9 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
   const [sharing, setSharing] = useState(false);
   const [storage, setStorage] = useState(false);
   const [confirmReveal, setConfirmReveal] = useState(false);
+  const [placingAvatar, setPlacingAvatar] = useState(false);
+  const [viewport, setViewport] = useState<BoardViewport>({ scrollX: 0, scrollY: 0, zoom: { value: 1 as BoardViewport["zoom"]["value"] } });
+  const [drag, setDrag] = useState<{ id: string; clientX: number; clientY: number } | null>(null);
   const sticky = () => {
     const editor = editorRef.current;
     if (!editor || !editable) return;
@@ -72,6 +86,25 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
   const poker = snapshot?.board.mode === "poker";
   const editable = online && !view.busy;
   const isHost = identity.role === "host";
+  const avatarPosition = (marker: AvatarMarker, clientX = 0, clientY = 0, dragging = false) => {
+    const app = editorRef.current?.getAppState();
+    const state = app ?? { offsetLeft: 0, offsetTop: 0 };
+    const point = dragging
+      ? viewportCoordsToSceneCoords({ clientX, clientY }, { ...viewport, offsetLeft: state.offsetLeft, offsetTop: state.offsetTop })
+      : { x: marker.x, y: marker.y };
+    const screen = sceneCoordsToViewportCoords({ sceneX: point.x, sceneY: point.y }, { ...viewport, offsetLeft: state.offsetLeft, offsetTop: state.offsetTop });
+    const bounds = document.querySelector(".editor")?.getBoundingClientRect();
+    return { left: screen.x - (bounds?.left ?? 0), top: screen.y - (bounds?.top ?? 0) };
+  };
+  const placeAvatar = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (!placingAvatar || !editable || !editorRef.current) return;
+    const app = editorRef.current.getAppState();
+    const scene = viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, {
+      zoom: app.zoom, offsetLeft: app.offsetLeft, offsetTop: app.offsetTop, scrollX: app.scrollX, scrollY: app.scrollY,
+    });
+    avatarAction("avatar_place", scene);
+    setPlacingAvatar(false);
+  };
   const { blocker, downloadDraft, waiting } = useBoardNavigation(view, deleted, recoveryExported);
   return (
     <div className="layout">
@@ -187,6 +220,7 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
             {snapshot?.pokerCreatedIds.length ? (
               <span className="poker-count">{snapshot.pokerCreatedIds.length} poker drawings</span>
             ) : null}
+      {!poker && <button className="nav-button" onClick={() => setPlacingAvatar(value => !value)} disabled={!editable} aria-pressed={placingAvatar}>{placingAvatar ? "Click canvas to place…" : "Place my avatar"}</button>}
             <button className="nav-button tool-button" aria-label="Sticky note" onClick={sticky} disabled={!editable}>
               <StickyNote size={16} />
               <span>Sticky note</span>
@@ -244,7 +278,7 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
           </span>
         )}
       </div>
-      <main className="editor">
+      <main className="editor" onClick={placeAvatar}>
         <Excalidraw
           excalidrawAPI={setEditor}
           langCode="en"
@@ -255,6 +289,7 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
           validateEmbeddable={validateMarkdownEmbed}
           renderEmbeddable={markdown.renderEmbeddable}
           onLinkOpen={markdown.onLinkOpen}
+          onScrollChange={(scrollX, scrollY, zoom) => setViewport({ scrollX, scrollY, zoom })}
           onPointerUpdate={({ pointer: position }) => pointer(position.x, position.y)}
         >
           <MainMenu>
@@ -263,6 +298,31 @@ export default function BoardEditor({ boardId, identity, user }: { boardId: stri
             <MainMenu.DefaultItems.ToggleTheme />
           </MainMenu>
         </Excalidraw>
+      {!poker && <div className="avatar-layer" aria-label="Canvas avatars">
+        {avatars.map(marker => {
+          const position = avatarPosition(marker, drag?.clientX, drag?.clientY, drag?.id === marker.id);
+          const size = Math.max(24, Math.min(64, 44 * viewport.zoom.value));
+          return <div key={marker.id} className="canvas-avatar" style={{ left: position.left, top: position.top, width: size, height: size }}>
+            <button className="canvas-avatar-drag" aria-label={marker.name + "'s avatar; drag to move"} onClick={event => event.stopPropagation()}
+              onPointerDown={event => { event.stopPropagation(); event.currentTarget.setPointerCapture(event.pointerId); setDrag({ id: marker.id, clientX: event.clientX, clientY: event.clientY }); }}
+              onPointerMove={event => { if (drag?.id === marker.id) setDrag({ id: marker.id, clientX: event.clientX, clientY: event.clientY }); }}
+              onPointerUp={event => {
+                if (drag?.id !== marker.id) return;
+                event.stopPropagation();
+                const app = editorRef.current?.getAppState();
+                if (app) {
+                  const scene = viewportCoordsToSceneCoords({ clientX: event.clientX, clientY: event.clientY }, { zoom: app.zoom, offsetLeft: app.offsetLeft, offsetTop: app.offsetTop, scrollX: app.scrollX, scrollY: app.scrollY });
+                  avatarAction("avatar_move", { id: marker.id, ...scene });
+                }
+                setDrag(null);
+              }}>
+              <AvatarView userId={marker.userId} name={marker.name} version={marker.avatarVersion} hasAvatar={marker.hasAvatar} size={size} />
+            </button>
+            <button className="canvas-avatar-remove" aria-label={"Remove " + marker.name + "'s avatar marker"} onClick={event => { event.stopPropagation(); avatarAction("avatar_remove", { id: marker.id }); }}>×</button>
+          </div>;
+        })}
+        {placingAvatar && <button className="avatar-place-catcher" aria-label="Click to place avatar" />}
+      </div>}
         {snapshot && !deleted && <CanvasAssistant key={`${boardId}:${snapshot.board.pageId}:${snapshot.board.epoch}`} board={snapshot.board} view={view} editorRef={editorRef} applyAssistant={applyAssistant} />}
       </main>
     </div>

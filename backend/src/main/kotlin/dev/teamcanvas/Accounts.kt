@@ -9,7 +9,7 @@ import org.eclipse.microprofile.jwt.JsonWebToken
 
 data class LoginIdentity(val issuer: String, val subject: String, val sid: String, val name: String, val username: String? = null)
 
-data class Account(val id: UUID, val displayName: String, val limits: LimitSettings = LimitSettings(10, 20), val admin: Boolean = false, val username: String? = null)
+data class Account(val id: UUID, val displayName: String, val limits: LimitSettings = LimitSettings(10, 20), val admin: Boolean = false, val username: String? = null, val avatarVersion: Long = 0, val hasAvatar: Boolean = false)
 
 /** Accept identities only from the JWT principal validated by Quarkus OIDC. */
 fun loginIdentity(principal: Principal?): LoginIdentity {
@@ -43,12 +43,12 @@ class Accounts @Inject constructor(private val repository: BoardRepository, priv
             blocks.lock(connection, identity.issuer, identity.subject)
             blocks.requireAllowed(connection, identity.issuer, identity.subject)
             val existing = connection.query(
-                "SELECT id,display_name,username,status FROM app_users WHERE issuer=? AND subject=?",
+                "SELECT id,display_name,username,status,avatar_version,avatar_data IS NOT NULL FROM app_users WHERE issuer=? AND subject=?",
                 identity.issuer, identity.subject,
             ) { rows ->
                 if (!rows.next()) null else {
                     if (rows.getString(4) != "active") throw ClientException("unauthorized", "This account is deactivated.")
-                    Account(rows.getObject(1, UUID::class.java), rows.getString(2), username = rows.getString(3))
+                    Account(rows.getObject(1, UUID::class.java), rows.getString(2), username = rows.getString(3), avatarVersion = rows.getLong(5), hasAvatar = rows.getBoolean(6))
                 }
             }
             if (existing != null && existing.displayName == identity.name && existing.username == identity.username &&
@@ -61,7 +61,7 @@ class Accounts @Inject constructor(private val repository: BoardRepository, priv
                     """INSERT INTO app_users(id,issuer,subject,display_name,username) VALUES(?,?,?,?,?)
             ON CONFLICT(issuer,subject) DO UPDATE SET display_name=EXCLUDED.display_name,username=EXCLUDED.username,last_login_at=now()
             WHERE app_users.status='active'
-            RETURNING id,display_name""",
+            RETURNING id,display_name,avatar_version,avatar_data IS NOT NULL""",
                     UUID.randomUUID(),
                     identity.issuer,
                     identity.subject,
@@ -69,7 +69,7 @@ class Accounts @Inject constructor(private val repository: BoardRepository, priv
                     identity.username,
                 ) { rows ->
                     if (!rows.next()) throw ClientException("unauthorized", "This account is deactivated.")
-                    Account(rows.getObject(1, UUID::class.java), rows.getString(2), username = identity.username)
+                    Account(rows.getObject(1, UUID::class.java), rows.getString(2), username = identity.username, avatarVersion = rows.getLong(3), hasAvatar = rows.getBoolean(4))
                 }
             connection.update(
                 "INSERT INTO login_sessions(user_id,sid) VALUES(?,?) ON CONFLICT DO NOTHING",

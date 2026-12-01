@@ -43,6 +43,7 @@ constructor(
     private val pages: CanvasPageService,
     private val json: ObjectMapper,
     private val access: CanvasAccess,
+    private val avatars: CanvasAvatars,
     private val limits: RequestLimits,
     private val writer: SingleWriterGuard,
     private val metrics: MeterRegistry,
@@ -65,6 +66,17 @@ constructor(
     }
 
     private fun lock(id: UUID) = locks[Math.floorMod(id.hashCode(), locks.size)]
+
+    fun profileAvatarChanged(userId: UUID) {
+        avatars.boardsForUser(userId).forEach { boardId ->
+            synchronized(lock(boardId)) {
+                if (modes[boardId] == "standard") {
+                    val event = AvatarStateEvent(avatars.list(boardId))
+                    audience(boardId).forEach { send(it, event) }
+                }
+            }
+        }
+    }
 
     private fun audience(id: UUID) = peers.values.filter { it.participant?.boardId == id }
 
@@ -197,6 +209,16 @@ constructor(
                     snapshot(peer)
                     return@synchronized
                 }
+                if (type in setOf("avatar_place", "avatar_move", "avatar_remove")) {
+                    limits.require("writes:${session.id}", 20)
+                    val markers = when (type) {
+                        "avatar_place" -> avatars.place(who, packet.path("x").asDouble(Double.NaN), packet.path("y").asDouble(Double.NaN))
+                        "avatar_move" -> avatars.move(who, UUID.fromString(packet.path("id").asText()), packet.path("x").asDouble(Double.NaN), packet.path("y").asDouble(Double.NaN))
+                        else -> avatars.remove(who, UUID.fromString(packet.path("id").asText()))
+                    }
+                    audience(boardId).forEach { send(it, AvatarStateEvent(markers)) }
+                    return@synchronized
+                }
                 limits.require("writes:${session.id}", 20)
                 val command = SocketCommandCodec.mutation(packet)
                 val context = command.context
@@ -284,7 +306,11 @@ constructor(
 
     private fun snapshot(peer: Peer) {
         val participant = peer.participant!!
-        val data = store.snapshot(participant).copy(timer = timers.state(participant.boardId))
+        val snapshot = store.snapshot(participant)
+        val data = snapshot.copy(
+            timer = timers.state(participant.boardId),
+            avatars = if (snapshot.board.mode == "standard") avatars.list(participant.boardId) else emptyList(),
+        )
         modes[data.board.id] = data.board.mode
         send(peer, SnapshotEvent(data))
     }
