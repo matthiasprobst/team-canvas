@@ -86,7 +86,7 @@ jobs:
           # Exercise the same automatic migration path as development up --build.
           docker compose up --no-build -d --wait --wait-timeout 300
       - run: node tests/smoke.mjs
-      - run: npm run test:e2e --prefix frontend
+      - run: npm run test:e2e --prefix frontend -- --reporter=list,github
       - name: Verify backup and recovery
         if: github.event_name == 'push'
         env:
