@@ -2,7 +2,7 @@ import { test, expect } from '../../frontend/node_modules/playwright/test.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { writeFile } from 'node:fs/promises';
-import { api, base, login } from './helpers.mjs';
+import { api, base, isBrowserConsoleProblem, login } from './helpers.mjs';
 import { verifyMcpClients } from '../mcpClients.mjs';
 
 // Run against the isolated deployment using tests/fixtures/assistant-provider.mjs.
@@ -80,7 +80,7 @@ test('chat answers questions and creates editable notes, shapes, text and connec
     const consoleProblems = [];
     a.on('pageerror', error => errors.push(error.message));
     b.on('pageerror', error => errors.push(error.message));
-    for (const page of [a, b]) page.on('console', message => { if (['error', 'warning'].includes(message.type())) consoleProblems.push(message.text()); });
+    for (const page of [a, b]) page.on('console', message => { if (isBrowserConsoleProblem(message)) consoleProblems.push(message.text()); });
     await login(a, 'alice'); await login(b, 'bob');
     expect((await api(alice, '/api/me', undefined, 'GET')).admin).toBe(true);
     expect((await api(bob, '/api/me', undefined, 'GET')).admin).toBe(false);
@@ -372,7 +372,7 @@ test('restored activity compacts and previews stay read-only with explicit auto-
     const errors = [], consoleProblems = [];
     for (const page of [a, b]) {
       page.on('pageerror', error => errors.push(error.message));
-      page.on('console', message => { if (['warning','error'].includes(message.type())) consoleProblems.push(message.text()); });
+      page.on('console', message => { if (isBrowserConsoleProblem(message)) consoleProblems.push(message.text()); });
     }
     await login(a, 'alice'); await login(b, 'bob');
     consoleProblems.length = 0;

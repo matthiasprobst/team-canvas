@@ -1,5 +1,6 @@
 import { test, expect } from '../../frontend/node_modules/playwright/test.mjs';
 import { canvas, snapshot } from '../fixtures.mjs';
+import { isBrowserConsoleProblem } from './helpers.mjs';
 
 const id = snapshot().board.id;
 const displayName = 'Alexandria Verylongdisplaynamewithoutbreaks'.repeat(3);
@@ -42,7 +43,7 @@ for (const width of [1440, 390]) {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => {
-        if (['error', 'warning'].includes(message.type())) errors.push(message.text());
+        if (isBrowserConsoleProblem(message)) errors.push(message.text());
       });
       await fixture(page, admin);
       await page.goto('/');

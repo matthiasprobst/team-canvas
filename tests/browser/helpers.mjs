@@ -1,6 +1,13 @@
 import { expect } from '../../frontend/node_modules/playwright/test.mjs';
 import { base } from '../testTarget.mjs';
 export { base };
+
+export function isBrowserConsoleProblem(message) {
+  // Chromium reports blocked legacy unload listeners even when navigation succeeds.
+  return ['error', 'warning'].includes(message.type()) &&
+    message.text() !== 'Permissions policy violation: unload is not allowed in this document.';
+}
+
 export async function login(page, username) {
   await page.goto(base);
   await page.getByRole('button', { name: 'Login with SSO', exact: true }).click();

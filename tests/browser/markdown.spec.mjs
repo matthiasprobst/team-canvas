@@ -1,5 +1,5 @@
 import { test, expect } from '../../frontend/node_modules/playwright/test.mjs';
-import { api, base, login } from './helpers.mjs';
+import { api, base, isBrowserConsoleProblem, login } from './helpers.mjs';
 
 const ticket = '# CANVAS-42: Markdown notes\n\n**Owner:** Team Canvas\n\n## Acceptance criteria\n- [x] Render Markdown\n- [ ] Verify permissions\n\n| Field | Value |\n| --- | --- |\n| Status | Ready |\n\n[Ticket](https://example.com/ticket/42)\n\n```ts\nconst ready = true;\n```';
 const note = page => page.getByRole('article', { name: 'Markdown note', exact: true });
@@ -21,7 +21,7 @@ test('Markdown tickets render, synchronize, edit safely, undo and persist on des
     const errors = [];
     const consoleProblems = [];
     for (const page of [a, b]) page.on('pageerror', error => errors.push(error.message));
-    for (const page of [a, b]) page.on('console', message => { if (['error', 'warning'].includes(message.type())) consoleProblems.push(message.text()); });
+    for (const page of [a, b]) page.on('console', message => { if (isBrowserConsoleProblem(message)) consoleProblems.push(message.text()); });
     await login(a, 'alice'); await login(b, 'bob');
     consoleProblems.length = 0; // The sign-in screen's unauthenticated /api/me probe is expected.
     board = await api(alice, '/api/boards', { name: `Markdown verification ${Date.now()}` });
