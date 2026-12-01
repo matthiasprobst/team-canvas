@@ -101,7 +101,9 @@ test('Markdown notes follow poker privacy and reveal with their source intact', 
     board = await api(alice, '/api/boards', { name: `Markdown privacy ${Date.now()}` });
     const invitation = await api(alice, `/api/boards/${board.id}/invitations`, {});
     await api(bob, `/api/boards/${board.id}/join`, { inviteKey: invitation.inviteKey });
-    await Promise.all([a.goto(`${base}/b/${board.id}`), b.goto(`${base}/b/${board.id}`)]);
+    await Promise.all([a, b].map(page => page.goto(`${base}/b/${board.id}`, {
+      waitUntil: 'domcontentloaded', timeout: 30_000,
+    })));
     await newNote(a, '# Shared ticket');
     await a.getByRole('button', { name: 'Start poker', exact: true }).click();
     await expect(b.getByText('Poker round', { exact: false })).toBeVisible();
@@ -114,7 +116,7 @@ test('Markdown notes follow poker privacy and reveal with their source intact', 
     await a.getByRole('button', { name: 'Stop poker and reveal', exact: true }).click();
     await a.getByRole('button', { name: 'Reveal saved contributions', exact: true }).click();
     await expect(note(b).getByRole('heading', { name: 'Private ticket', exact: true })).toBeVisible();
-    await b.reload();
+    await b.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
     await expect(note(b).getByRole('heading', { name: 'Private ticket', exact: true })).toBeVisible();
   } finally {
     if (board) await api(alice, `/api/boards/${board.id}`, undefined, 'DELETE', 204);
