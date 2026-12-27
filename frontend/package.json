@@ -17,22 +17,22 @@
   },
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
-    "lucide-react": "^1.83.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-markdown": "^10.1.0",
-    "react-router-dom": "^7.18.7",
+    "react-router-dom": "^7.18.8",
     "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.6",
-    "@vitejs/plugin-react": "^6.3.0",
-    "playwright": "1.65.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright": "1.66.1",
     "tailwindcss": "^4.3.3",
-    "typescript": "~7.0.2",
-    "vite": "^8.4.0"
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
   },
   "overrides": {
     "@excalidraw/excalidraw": {
